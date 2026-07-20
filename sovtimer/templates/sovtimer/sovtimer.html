@@ -81,6 +81,13 @@
                                         <span class="sov-att" style="width: {{ r.attackers_score }}%;"></span>
                                     </div>
                                     <span class="sov-dim small">{{ r.defender_score }}% def · {{ r.attackers_score }}% att</span>
+                                    {% if r.moved %}
+                                        <span class="sov-live" title="{% translate 'Score beweegt — de node wordt actief gelinkt (entosis)' %}">
+                                            &#9889;
+                                            {% if r.trend == 'att' %}<span class="sov-red">att &#9650;{{ r.d_att }}%</span>
+                                            {% elif r.trend == 'def' %}<span class="sov-live-def">def &#9650;{{ r.d_def }}%</span>{% endif %}
+                                        </span>
+                                    {% endif %}
                                 {% else %}<span class="sov-dim">—</span>{% endif %}
                             </td>
                         </tr>
@@ -165,6 +172,10 @@
         .sov-scorebar { display:flex; width:120px; height:8px; border-radius:5px; overflow:hidden;
             background:rgba(255,255,255,.06); }
         .sov-def { background:var(--sov-green); } .sov-att { background:var(--sov-red); }
+        .sov-live { display:inline-block; font-size:.66rem; font-weight:800; margin-left:.35rem;
+            animation:sov-pulse 1.4s ease-in-out infinite; }
+        .sov-live-def { color:var(--sov-green); }
+        @keyframes sov-pulse { 0%,100% { opacity:1; } 50% { opacity:.45; } }
 
         .sov-foot { color:var(--sov-dim); font-size:.76rem; margin-top:1rem; }
     </style>

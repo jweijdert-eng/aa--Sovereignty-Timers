@@ -145,6 +145,37 @@ def _fmt_delta(dt, now):
     return f"{m}m"
 
 
+SCORE_BASELINE = 240   # basislijn ~4 min vasthouden, zodat de delta zichtbaar blijft
+
+
+def _score_beweging(region_id, rows, now_ts):
+    """Vergelijk campaign-scores met de vorige snapshot en markeer beweging.
+
+    Vult per campaign-rij d_def/d_att/moved/trend. De basislijn wordt pas
+    ververst als 'ie ouder is dan SCORE_BASELINE, zodat een verschuiving een paar
+    minuten zichtbaar blijft (ook bij handmatig verversen).
+    """
+    key = f"sov_scores_{region_id}"
+    prev = cache.get(key) or {}
+    new_snap = {}
+    for r in rows:
+        if r["status"] != "campaign":
+            continue
+        sid = r["structure_id"]
+        p = prev.get(sid)
+        if p:
+            r["d_def"] = r["defender_score"] - p["def"]
+            r["d_att"] = r["attackers_score"] - p["att"]
+            r["moved"] = (r["d_def"] != 0 or r["d_att"] != 0)
+            r["trend"] = "att" if r["d_att"] > 0 else ("def" if r["d_def"] > 0 else "")
+        # Basislijn behouden zolang 'ie jong is; anders verversen naar nu.
+        if p and (now_ts - p.get("ts", 0)) < SCORE_BASELINE:
+            new_snap[sid] = p
+        else:
+            new_snap[sid] = {"def": r["defender_score"], "att": r["attackers_score"], "ts": now_ts}
+    cache.set(key, new_snap, STATIC_TTL)
+
+
 def timers(region_id, force=False):
     """Sov-structuren in de regio met kwetsbaarheid/aanval, sorteerklaar.
 
@@ -220,12 +251,18 @@ def timers(region_id, force=False):
             "defender": names.get(camp.get("defender_id"), "—") if camp else "",
             "defender_score": round(camp.get("defender_score", 0) * 100) if camp else None,
             "attackers_score": round(camp.get("attackers_score", 0) * 100) if camp else None,
+            # Score-beweging (proxy voor "iemand linkt de node") — hieronder gevuld.
+            "moved": False, "d_def": 0, "d_att": 0, "trend": "",
         })
 
     # Sorteren: aanval eerst, dan kwetsbaar-nu, dan op eerstvolgend venster.
     rank = {"campaign": 0, "vulnerable": 1, "upcoming": 2}
     far = now + timedelta(days=99)
     rows.sort(key=lambda r: (rank.get(r["status"], 3), r["when"] or far))
+
+    # Score-beweging: vergelijk de campaign-scores met een bewaarde snapshot. Als de
+    # score sinds de basislijn is verschoven, wordt de node actief gelinkt (entosis).
+    _score_beweging(region_id, rows, now.timestamp())
 
     out = {
         "region": rmap["name"],
