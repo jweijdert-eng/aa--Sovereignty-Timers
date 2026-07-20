@@ -1,0 +1,184 @@
+{% extends 'sovtimer/base.html' %}
+{% load i18n %}
+
+{% block details %}
+    <div class="sov-hero">
+        <div class="sov-hero-tekst">
+            <h1 class="sov-title">{{ region }}</h1>
+            <div class="sov-sub">{% translate "sovereignty-structuren & kwetsbaarheidstimers — live uit ESI" %}</div>
+        </div>
+        <div class="sov-hero-acties">
+            {% if bijgewerkt %}<span class="sov-dim">{% translate "bijgewerkt" %}
+                <span id="sov-upd">{{ bijgewerkt|date:"H:i" }}</span></span>{% endif %}
+            <a href="?filter={{ filter }}&refresh=1" class="btn btn-sm sov-refresh" title="{% translate 'Verse data ophalen' %}">↻</a>
+        </div>
+    </div>
+
+    <div class="sov-stats">
+        <div class="sov-stat"><span class="l">{% translate "Structuren" %}</span><span class="v">{{ aantal }}</span></div>
+        <div class="sov-stat"><span class="l">{% translate "Kwetsbaar nu" %}</span><span class="v sov-amber">{{ kwetsbaar_nu }}</span></div>
+        <div class="sov-stat"><span class="l">{% translate "Onder aanval" %}</span><span class="v sov-red">{{ onder_aanval }}</span></div>
+    </div>
+
+    <div class="sov-filters">
+        {% translate "Toon" %}
+        <a href="?filter=all" class="btn btn-sm {% if filter == 'all' %}sov-on{% endif %}">{% translate "Alles" %}</a>
+        <a href="?filter=vulnerable" class="btn btn-sm {% if filter == 'vulnerable' %}sov-on{% endif %}">{% translate "Kwetsbaar" %}</a>
+        <a href="?filter=campaign" class="btn btn-sm {% if filter == 'campaign' %}sov-on{% endif %}">{% translate "Onder aanval" %}</a>
+    </div>
+
+    {% if not rows %}
+        <div class="alert alert-secondary">{% translate "Geen sov-structuren gevonden voor deze regio (of alles is rustig)." %}</div>
+    {% else %}
+        <div class="sov-tablewrap">
+            <table class="sov-table">
+                <thead>
+                    <tr>
+                        <th>{% translate "Status" %}</th>
+                        <th>{% translate "Tijd" %}</th>
+                        <th>{% translate "Systeem" %}</th>
+                        <th>{% translate "Type" %}</th>
+                        <th>{% translate "Eigenaar" %}</th>
+                        <th class="text-end">{% translate "ADM" %}</th>
+                        <th>{% translate "Aanval" %}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                        <tr class="sov-tr sov-st-{{ r.status }}">
+                            <td>
+                                {% if r.status == 'campaign' %}<span class="sov-badge sov-b-red">{% translate "ONDER AANVAL" %}</span>
+                                {% elif r.status == 'vulnerable' %}<span class="sov-badge sov-b-amber">{% translate "KWETSBAAR" %}</span>
+                                {% else %}<span class="sov-badge sov-b-dim">{% translate "veilig" %}</span>{% endif %}
+                            </td>
+                            <td class="sov-time">
+                                <span class="sov-count" data-when="{{ r.when|date:'c' }}">{{ r.when_fmt }}</span>
+                                <span class="sov-dim small">
+                                    {% if r.status == 'vulnerable' %}{% translate "nog kwetsbaar" %}
+                                    {% elif r.status == 'campaign' %}{% translate "node-start" %}
+                                    {% else %}{% translate "tot kwetsbaar" %}{% endif %}
+                                </span>
+                            </td>
+                            <td>
+                                <span class="sov-sec sov-sec-{% if r.sec >= 0.5 %}hi{% elif r.sec > 0 %}lo{% else %}null{% endif %}">{{ r.sec }}</span>
+                                <a href="https://evemaps.dotlan.net/system/{{ r.system }}" target="_blank" rel="noopener" class="sov-sys">{{ r.system }}</a>
+                            </td>
+                            <td><span class="sov-type sov-type-{{ r.type_id }}" title="{{ r.type_full }}">{{ r.type }}</span></td>
+                            <td class="sov-owner">
+                                {% if r.alliance_id %}<img src="https://images.evetech.net/alliances/{{ r.alliance_id }}/logo?size=32" alt="" width="20" height="20">{% endif %}
+                                <span>{{ r.alliance }}</span>
+                            </td>
+                            <td class="text-end">
+                                {% if r.adm %}<span class="sov-adm sov-adm-{% if r.adm >= 5 %}hi{% elif r.adm >= 3 %}mid{% else %}lo{% endif %}">{{ r.adm }}</span>{% else %}—{% endif %}
+                            </td>
+                            <td>
+                                {% if r.campaign %}
+                                    <div class="sov-scorebar" title="{% translate 'Verdediger' %} {{ r.defender_score }}% · {% translate 'Aanvaller' %} {{ r.attackers_score }}%">
+                                        <span class="sov-def" style="width: {{ r.defender_score }}%;"></span>
+                                        <span class="sov-att" style="width: {{ r.attackers_score }}%;"></span>
+                                    </div>
+                                    <span class="sov-dim small">{{ r.defender_score }}% def · {{ r.attackers_score }}% att</span>
+                                {% else %}<span class="sov-dim">—</span>{% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    <p class="sov-foot">
+        {% translate "Data uit de publieke ESI-endpoints /sovereignty/structures & /campaigns (geen token). ADM = Activity Defense Multiplier (1-6): hoe hoger, hoe langer een IHUB standhoudt. Tijden zijn EVE-tijd (UTC)." %}
+    </p>
+
+    <style>
+        .sov-app { --sov-blue:#00b4d8; --sov-gold:#f0c040; --sov-red:#e05555; --sov-amber:#f0932b;
+            --sov-green:#3ecf6e; --sov-dim:#8a93b2; --sov-border:rgba(255,255,255,.08);
+            --sov-surface:rgba(255,255,255,.03); }
+        .sov-app .sov-dim { color:var(--sov-dim); }
+        .sov-app .sov-red { color:var(--sov-red); } .sov-app .sov-amber { color:var(--sov-amber); }
+        .sov-hero { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+            gap:.6rem; padding:1rem 1.2rem; border-radius:14px; margin-bottom:1rem;
+            background:linear-gradient(120deg, rgba(0,180,216,.14), rgba(240,192,64,.06) 60%, var(--sov-surface));
+            border:1px solid var(--sov-border); }
+        .sov-title { margin:0; font-size:1.7rem; font-weight:800; letter-spacing:-.01em;
+            background:linear-gradient(90deg,#7fe0ff,#f0c040); -webkit-background-clip:text;
+            background-clip:text; color:transparent; }
+        .sov-sub { color:var(--sov-dim); font-size:.82rem; margin-top:.15rem; }
+        .sov-hero-acties { display:flex; align-items:center; gap:.6rem; font-size:.75rem; }
+        .sov-refresh { border:1px solid var(--sov-border); color:var(--sov-dim); }
+
+        .sov-stats { display:flex; flex-wrap:wrap; gap:.6rem; margin-bottom:1rem; }
+        .sov-stat { flex:1 1 140px; min-width:120px; padding:.55rem .8rem; border-radius:10px;
+            background:var(--sov-surface); border:1px solid var(--sov-border); }
+        .sov-stat .l { display:block; font-size:.64rem; font-weight:700; letter-spacing:.05em;
+            text-transform:uppercase; color:var(--sov-dim); }
+        .sov-stat .v { font-size:1.35rem; font-weight:800; }
+
+        .sov-filters { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; margin-bottom:.8rem;
+            color:var(--sov-dim); font-size:.8rem; }
+        .sov-app .sov-on { background:var(--sov-blue); color:#04121a; font-weight:700; }
+
+        .sov-tablewrap { overflow-x:auto; border:1px solid var(--sov-border); border-radius:12px; }
+        .sov-table { width:100%; border-collapse:collapse; font-size:.86rem; }
+        .sov-table thead th { text-align:left; font-size:.64rem; font-weight:700; letter-spacing:.05em;
+            text-transform:uppercase; color:var(--sov-dim); padding:.6rem .7rem;
+            border-bottom:1px solid var(--sov-border); white-space:nowrap; }
+        .sov-table td { padding:.5rem .7rem; border-bottom:1px solid var(--sov-border); vertical-align:middle; }
+        .sov-tr.sov-st-campaign { background:rgba(224,85,85,.06); }
+        .sov-tr.sov-st-vulnerable { background:rgba(240,147,43,.05); }
+
+        .sov-badge { font-size:.6rem; font-weight:800; letter-spacing:.04em; padding:.14rem .45rem;
+            border-radius:999px; white-space:nowrap; }
+        .sov-b-red { color:var(--sov-red); background:rgba(224,85,85,.14); border:1px solid rgba(224,85,85,.5); }
+        .sov-b-amber { color:var(--sov-amber); background:rgba(240,147,43,.14); border:1px solid rgba(240,147,43,.5); }
+        .sov-b-dim { color:var(--sov-dim); background:rgba(255,255,255,.05); border:1px solid var(--sov-border); }
+
+        .sov-time { white-space:nowrap; } .sov-count { font-weight:700; font-variant-numeric:tabular-nums; }
+        .sov-time .small { display:block; font-size:.66rem; }
+
+        .sov-sec { font-weight:700; margin-right:.35rem; font-variant-numeric:tabular-nums; }
+        .sov-sec-hi { color:#5fd6a0; } .sov-sec-lo { color:var(--sov-amber); } .sov-sec-null { color:var(--sov-red); }
+        .sov-sys { color:var(--sov-blue); text-decoration:none; } .sov-sys:hover { text-decoration:underline; }
+
+        .sov-type { font-size:.62rem; font-weight:800; letter-spacing:.03em; padding:.12rem .4rem;
+            border-radius:5px; background:rgba(0,180,216,.12); border:1px solid rgba(0,180,216,.4); color:#7fe0ff; }
+        .sov-owner { display:flex; align-items:center; gap:.4rem; }
+        .sov-owner img { border-radius:4px; }
+
+        .sov-adm { font-weight:800; padding:.1rem .45rem; border-radius:6px; font-variant-numeric:tabular-nums; }
+        .sov-adm-hi { color:var(--sov-green); background:rgba(62,207,110,.14); }
+        .sov-adm-mid { color:var(--sov-gold); background:rgba(240,192,64,.14); }
+        .sov-adm-lo { color:var(--sov-red); background:rgba(224,85,85,.14); }
+
+        .sov-scorebar { display:flex; width:120px; height:8px; border-radius:5px; overflow:hidden;
+            background:rgba(255,255,255,.06); }
+        .sov-def { background:var(--sov-green); } .sov-att { background:var(--sov-red); }
+
+        .sov-foot { color:var(--sov-dim); font-size:.76rem; margin-top:1rem; }
+    </style>
+
+    <script>
+        // Live-aftelling: elke minuut de relatieve tijden bijwerken.
+        (function () {
+            function fmt(ms) {
+                if (ms <= -60000) { return 'voorbij'; }
+                if (ms <= 0) { return 'nu'; }
+                var s = Math.floor(ms / 1000), d = Math.floor(s / 86400),
+                    h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+                if (d) { return d + 'd ' + h + 'u'; }
+                if (h) { return h + 'u ' + m + 'm'; }
+                return m + 'm';
+            }
+            function tick() {
+                var now = Date.now();
+                document.querySelectorAll('.sov-count[data-when]').forEach(function (el) {
+                    var w = el.getAttribute('data-when'); if (!w) { return; }
+                    var t = Date.parse(w); if (isNaN(t)) { return; }
+                    el.textContent = fmt(t - now);
+                });
+            }
+            tick(); setInterval(tick, 60000);
+        })();
+    </script>
+{% endblock %}

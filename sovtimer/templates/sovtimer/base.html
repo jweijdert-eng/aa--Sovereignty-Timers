@@ -1,0 +1,11 @@
+{% extends 'allianceauth/base-bs5.html' %}
+{% load i18n %}
+
+{% block page_title %}{% translate "Sovereignty Timers" %}{% endblock %}
+{% block header_nav_brand %}{% translate "Sovereignty Timers" %}{% endblock header_nav_brand %}
+
+{% block content %}
+    <div class="sov-app">
+        {% block details %}{% endblock %}
+    </div>
+{% endblock %}
