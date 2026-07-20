@@ -61,7 +61,10 @@
                             </td>
                             <td>
                                 <span class="sov-sec sov-sec-{% if r.sec >= 0.5 %}hi{% elif r.sec > 0 %}lo{% else %}null{% endif %}">{{ r.sec }}</span>
-                                <a href="https://evemaps.dotlan.net/system/{{ r.system }}" target="_blank" rel="noopener" class="sov-sys">{{ r.system }}</a>
+                                <button type="button" class="sov-sys sov-setdest" data-sid="{{ r.system_id }}" data-name="{{ r.system }}"
+                                        title="{% translate 'In-game route zetten (Set Destination)' %}">{{ r.system }}</button>
+                                <a href="https://evemaps.dotlan.net/system/{{ r.system }}" target="_blank" rel="noopener"
+                                   class="sov-map" title="{% translate 'Op dotlan' %}">&#128506;</a>
                             </td>
                             <td><span class="sov-type sov-type-{{ r.type_id }}" title="{{ r.type_full }}">{{ r.type }}</span></td>
                             <td class="sov-owner">
@@ -88,7 +91,7 @@
     {% endif %}
 
     <p class="sov-foot">
-        {% translate "Data uit de publieke ESI-endpoints /sovereignty/structures & /campaigns (geen token). ADM = Activity Defense Multiplier (1-6): hoe hoger, hoe langer een IHUB standhoudt. Tijden zijn EVE-tijd (UTC)." %}
+        {% translate "Data uit de publieke ESI-endpoints /sovereignty/structures & /campaigns. ADM = Activity Defense Multiplier (1-6): hoe hoger, hoe langer een IHUB standhoudt. Klik een systeem om in-game de route te zetten (Set Destination); het kaart-icoon opent dotlan. Tijden zijn EVE-tijd (UTC)." %}
     </p>
 
     <style>
@@ -140,6 +143,14 @@
         .sov-sec { font-weight:700; margin-right:.35rem; font-variant-numeric:tabular-nums; }
         .sov-sec-hi { color:#5fd6a0; } .sov-sec-lo { color:var(--sov-amber); } .sov-sec-null { color:var(--sov-red); }
         .sov-sys { color:var(--sov-blue); text-decoration:none; } .sov-sys:hover { text-decoration:underline; }
+        button.sov-setdest { background:none; border:none; padding:0; font:inherit; font-weight:600;
+            color:var(--sov-blue); cursor:pointer; }
+        .sov-map { margin-left:.35rem; text-decoration:none; font-size:.85rem; opacity:.6; }
+        .sov-map:hover { opacity:1; }
+        .sov-toast { position:fixed; right:18px; bottom:18px; z-index:1080; padding:.6rem .9rem;
+            border-radius:8px; font-size:.82rem; font-weight:600; box-shadow:0 8px 24px rgba(0,0,0,.4);
+            background:rgba(62,207,110,.16); border:1px solid rgba(62,207,110,.55); color:var(--sov-green); }
+        .sov-toast.err { background:rgba(224,85,85,.16); border-color:rgba(224,85,85,.55); color:var(--sov-red); }
 
         .sov-type { font-size:.62rem; font-weight:800; letter-spacing:.03em; padding:.12rem .4rem;
             border-radius:5px; background:rgba(0,180,216,.12); border:1px solid rgba(0,180,216,.4); color:#7fe0ff; }
@@ -158,17 +169,18 @@
         .sov-foot { color:var(--sov-dim); font-size:.76rem; margin-top:1rem; }
     </style>
 
+    {% csrf_token %}
     <script>
-        // Live-aftelling: elke minuut de relatieve tijden bijwerken.
+        // Live tikkende aftelling (uu:mm:ss, per seconde).
         (function () {
+            function pad(n) { return (n < 10 ? '0' : '') + n; }
             function fmt(ms) {
                 if (ms <= -60000) { return 'voorbij'; }
                 if (ms <= 0) { return 'nu'; }
                 var s = Math.floor(ms / 1000), d = Math.floor(s / 86400),
-                    h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-                if (d) { return d + 'd ' + h + 'u'; }
-                if (h) { return h + 'u ' + m + 'm'; }
-                return m + 'm';
+                    h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+                return d ? (d + 'd ' + pad(h) + ':' + pad(m) + ':' + pad(sec))
+                         : (pad(h) + ':' + pad(m) + ':' + pad(sec));
             }
             function tick() {
                 var now = Date.now();
@@ -178,7 +190,37 @@
                     el.textContent = fmt(t - now);
                 });
             }
-            tick(); setInterval(tick, 60000);
+            tick(); setInterval(tick, 1000);
+        })();
+
+        // Klik op een systeem → in-game route zetten (Set Destination) via de backend.
+        (function () {
+            var csrf = (document.querySelector('input[name=csrfmiddlewaretoken]') || {}).value || '';
+            var toastEl = null, toastT = null;
+            function toast(text, ok) {
+                if (!toastEl) { toastEl = document.createElement('div'); document.body.appendChild(toastEl); }
+                toastEl.className = 'sov-toast' + (ok ? '' : ' err');
+                toastEl.textContent = text;
+                clearTimeout(toastT); toastT = setTimeout(function () { if (toastEl) { toastEl.remove(); toastEl = null; } }, 3800);
+            }
+            document.querySelectorAll('.sov-setdest').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var sid = btn.getAttribute('data-sid'), name = btn.getAttribute('data-name');
+                    if (!sid) { return; }
+                    toast('Route naar ' + name + ' zetten…', true);
+                    var body = new URLSearchParams(); body.append('system_id', sid);
+                    fetch("{% url 'sovtimer:waypoint' %}", {
+                        method: 'POST', headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: body.toString(),
+                    }).then(function (r) { return r.json().catch(function () { return { ok: r.ok, status: r.status }; }); })
+                      .then(function (j) {
+                        if (j.ok) { toast('✅ Route naar ' + name + ' gezet' + (j.character ? ' op ' + j.character : ''), true); }
+                        else if (j.need_token) { toast('Geef eenmalig toestemming voor Set Destination — openen…', false);
+                            setTimeout(function () { window.location = "{% url 'sovtimer:grant_waypoint' %}"; }, 1200); }
+                        else { toast('Kon de route niet zetten (ESI ' + (j.status || '?') + ').', false); }
+                      }).catch(function () { toast('Kon de route niet zetten.', false); });
+                });
+            });
         })();
     </script>
 {% endblock %}
