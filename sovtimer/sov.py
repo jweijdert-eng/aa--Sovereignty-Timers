@@ -145,7 +145,7 @@ def _fmt_delta(dt, now):
     return f"{m}m"
 
 
-SCORE_BASELINE = 240   # basislijn ~4 min vasthouden, zodat de delta zichtbaar blijft
+SCORE_BASELINE = 1800   # basislijn ~30 min vasthouden, zodat de ⚡ lang zichtbaar blijft
 
 
 def _score_beweging(region_id, rows, now_ts):
